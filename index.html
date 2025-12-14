@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Google</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin:0; background:#f6f7f9; }
+    .wrap { min-height:100vh; display:flex; align-items:center; justify-content:center; padding:20px; }
+    .card { width:420px; max-width:92vw; background:#fff; border:1px solid #ddd; border-radius:12px; padding:22px; box-shadow:0 4px 18px rgba(0,0,0,0.06); }
+    h1 { margin:0 0 6px; text-align:center; }
+    .sub { text-align:center; color:#666; margin:0 0 16px; }
+    label { display:block; font-size:14px; margin:12px 0 6px; color:#333; }
+    input { width:100%; padding:12px; border:1px solid #ccc; border-radius:8px; box-sizing:border-box; font-size:15px; }
+    .row { display:flex; gap:10px; margin-top:14px; }
+    button { flex:1; padding:12px; border:none; border-radius:8px; cursor:pointer; font-size:15px; }
+    .primary { background:#1a73e8; color:#fff; }
+    .gray { background:#e6e6e6; }
+    .msg { display:none; margin-top:12px; padding:10px; border-radius:8px; font-size:13px; }
+    .err { background:#ffecec; border:1px solid #ffb3b3; color:#b10000; }
+    .ok { background:#eaffea; border:1px solid #b7f0b7; color:#136b13; }
+  </style>
+</head>
+<body>
+
+<div class="wrap" id="authView">
+  <div class="card">
+    <h1>Google</h1>
+    <p class="sub">Login / Create account</p>
+
+    <label>Email</label>
+    <input id="email" type="email" placeholder="you@example.com" autocomplete="username" />
+
+    <label>Password</label>
+    <input id="password" type="password" placeholder="Minimum 6 characters" autocomplete="current-password" />
+
+    <div class="row">
+      <button class="gray" id="signupBtn" type="button">Sign up</button>
+      <button class="primary" id="loginBtn" type="button">Login</button>
+    </div>
+
+    <div class="row">
+      <button class="gray" id="resetBtn" type="button">Forgot password</button>
+      <button class="gray" id="logoutBtn" type="button" style="display:none;">Logout</button>
+    </div>
+
+    <div class="msg err" id="errBox"></div>
+    <div class="msg ok" id="okBox"></div>
+
+    <p class="sub" style="margin-top:14px; font-size:12px;">
+      Users appear in Firebase Console → Authentication.
+      Login history saves to Firestore collection: <b>loginEvents</b>.
+    </p>
+  </div>
+</div>
+
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+  import {
+    getAuth,
+    createUserWithEmailAndPassword,
+    signInWithEmailAndPassword,
+    sendPasswordResetEmail,
+    signOut,
+    onAuthStateChanged
+  } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+  import {
+    getFirestore,
+    collection,
+    addDoc,
+    serverTimestamp
+  } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+  // ✅ YOUR REAL FIREBASE CONFIG (INSERTED)
+  const firebaseConfig = {
+    apiKey: "AIzaSyDEZtq_CS8J_CKtY1E9a5xPPCTySKdaS-k",
+    authDomain: "login-feed7.firebaseapp.com",
+    projectId: "login-feed7",
+    storageBucket: "login-feed7.firebasestorage.app",
+    messagingSenderId: "86939935056",
+    appId: "1:86939935056:web:15320996f9f5c059c40c55"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const auth = getAuth(app);
+  const db = getFirestore(app);
+
+  const emailEl = document.getElementById("email");
+  const passEl = document.getElementById("password");
+  const signupBtn = document.getElementById("signupBtn");
+  const loginBtn  = document.getElementById("loginBtn");
+  const resetBtn  = document.getElementById("resetBtn");
+  const logoutBtn = document.getElementById("logoutBtn");
+  const errBox = document.getElementById("errBox");
+  const okBox  = document.getElementById("okBox");
+
+  function showErr(msg){ errBox.style.display="block"; errBox.textContent=msg; okBox.style.display="none"; }
+  function showOk(msg){ okBox.style.display="block"; okBox.textContent=msg; errBox.style.display="none"; }
+  function clearMsg(){ errBox.style.display="none"; okBox.style.display="none"; errBox.textContent=""; okBox.textContent=""; }
+
+  // ✅ Don’t let Firestore problems break signup/login
+  async function logLoginEvent(user, type) {
+    try {
+      await addDoc(collection(db, "loginEvents"), {
+        uid: user.uid,
+        email: user.email,
+        type,
+        createdAt: serverTimestamp(),
+        userAgent: navigator.userAgent
+      });
+    } catch (e) {
+      console.log("Login event not saved:", e.message);
+    }
+  }
+
+  signupBtn.onclick = async () => {
+    clearMsg();
+    const email = emailEl.value.trim();
+    const pass  = passEl.value.trim();
+    if (!email) return showErr("Enter your email.");
+    if (pass.length < 6) return showErr("Password must be at least 6 characters.");
+
+    try {
+      const cred = await createUserWithEmailAndPassword(auth, email, pass);
+      await logLoginEvent(cred.user, "signup");
+      showOk("Account created and signed in.");
+      passEl.value = "";
+    } catch (e) {
+      showErr(e.message);
+    }
+  };
+
+  loginBtn.onclick = async () => {
+    clearMsg();
+    const email = emailEl.value.trim();
+    const pass  = passEl.value.trim();
+    if (!email) return showErr("Enter your email.");
+    if (!pass) return showErr("Enter your password.");
+
+    try {
+      const cred = await signInWithEmailAndPassword(auth, email, pass);
+      await logLoginEvent(cred.user, "login");
+      showOk("Logged in successfully.");
+      passEl.value = "";
+    } catch (e) {
+      showErr(e.message);
+    }
+  };
+
+  resetBtn.onclick = async () => {
+    clearMsg();
+    const email = emailEl.value.trim();
+    if (!email) return showErr("Enter your email first.");
+    try {
+      await sendPasswordResetEmail(auth, email);
+      showOk("Password reset email sent.");
+    } catch (e) {
+      showErr(e.message);
+    }
+  };
+
+  logoutBtn.onclick = async () => {
+    await signOut(auth);
+  };
+
+  onAuthStateChanged(auth, (user) => {
+    if (user) {
+      logoutBtn.style.display = "block";
+      showOk("Signed in as: " + user.email);
+    } else {
+      logoutBtn.style.display = "none";
+      showOk("Logged out.");
+    }
+  });
+</script>
+
+</body>
+</html>
